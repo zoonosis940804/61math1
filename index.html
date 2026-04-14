@@ -1282,102 +1282,91 @@ function primes(n){const s=[];for(let i=2;i<=n;i++){let ok=true;for(let j=2;j<i;
 /* ── 소수 계산 헬퍼 ── */
 function round1(n){return Math.round(n*10)/10;}
 function round2(n){return Math.round(n*100)/100;}
-// 부동소수점 오차 없는 정수 나눗셈 체크
-function isClean1(a,b){return Math.round(a*10)%Math.round(b*10)===0;}
-function isClean2(a,b){return Math.round(a*100)%Math.round(b*100)===0;}
+function round3(n){return Math.round(n*1000)/1000;}
 
 function makeQ(floor){
   const f=floor;
-  const qm=G.cfg.qMult; // 난이도 보정: 쉬움은 범위 좁게
-  const type=pickType(f);
-  let q={type,answer:0,text:''};
+  const qm=G.cfg.qMult;
+  let q={type:'',answer:0,text:''};
+  let tries=0;
 
-  if(type==='dec_div_nat'){
-    // (소수 1자리) ÷ (자연수) = 소수 1자리
-    // 예: 3.6 ÷ 3 = 1.2
-    const nat=rnd(2,Math.min(9,Math.floor(3+f*qm)));
-    const res=round1(rnd(1,Math.floor(9*qm))/10+rnd(1,Math.floor(9*qm)));
-    const dividend=round1(res*nat);
-    q.text=`${dividend} ÷ ${nat} = ?`;
-    q.answer=round1(res);
-
-  }else if(type==='nat_div_nat'){
-    // (자연수) ÷ (자연수) = 소수 (나누어 떨어지지 않는 경우)
-    // 예: 7 ÷ 4 = 1.75
-    const pairs=[
-      [1,4],[1,2],[3,4],[1,5],[2,5],[3,5],[4,5],[1,8],[3,8],[5,8],[7,8],
-      [1,20],[3,20],[7,20],[9,20]
-    ];
-    const scale=Math.max(1,Math.floor(f*qm*0.5));
-    const [n,d]=pairs[rnd(0,Math.min(pairs.length-1,Math.floor(f*qm)))];
-    const whole=rnd(0,Math.floor(5*qm));
-    const dividend=whole*d+n;
-    q.text=`${dividend} ÷ ${d} = ?`;
-    q.answer=round2(dividend/d);
-
-  }else if(type==='dec1_div_dec1'){
-    // (소수 1자리) ÷ (소수 1자리) = 자연수
-    // 예: 2.4 ÷ 0.6 = 4
-    const result=rnd(2,Math.floor(8+f*qm*0.5));
-    const b_choices=[0.2,0.3,0.4,0.5,0.6,0.8,1.2,1.5,2.5];
-    const b=b_choices[rnd(0,Math.min(b_choices.length-1,Math.floor(3+f*qm*0.3)))];
-    const a=round1(result*b);
-    q.text=`${a} ÷ ${b} = ?`;
-    q.answer=result;
-
-  }else if(type==='dec1_div_dec1_dec'){
-    // (소수 1자리) ÷ (소수 1자리) = 소수 1자리
-    // 예: 3.6 ÷ 1.2 = 3
-    const b=round1(rnd(2,Math.floor(4+f*qm*0.4))/10*rnd(1,9));
-    const mult=round1(rnd(1,Math.floor(5+f*qm*0.3))+rnd(1,9)/10);
-    const a=round1(b*mult);
-    if(a<=0||a>50)return makeQ(floor);
-    q.text=`${a} ÷ ${b} = ?`;
-    q.answer=round1(mult);
-
-  }else if(type==='dec2_div_dec1'){
-    // (소수 2자리) ÷ (소수 1자리) = 소수 1자리
-    // 예: 1.44 ÷ 1.2 = 1.2
-    const b=round1(rnd(1,Math.floor(5+f*qm*0.3))+rnd(1,9)/10);
-    const mult=round1(rnd(1,Math.floor(4+f*qm*0.3))+rnd(1,9)/10);
-    const a=round2(b*mult);
-    if(a<=0||a>50)return makeQ(floor);
-    q.text=`${a} ÷ ${b} = ?`;
-    q.answer=round1(mult);
-
-  }else if(type==='div_approx'){
-    // 몫을 반올림하여 소수 첫째 자리까지 나타내기
-    // 예: 5 ÷ 3 → 1.7
-    const divisors=[3,6,7,9,11,12,13,14];
-    const d=divisors[rnd(0,Math.min(divisors.length-1,Math.floor(3+f*qm*0.3)))];
-    const a=rnd(Math.floor(d*0.5),Math.floor(d*3*qm));
-    const exact=a/d;
-    const approx=Math.round(exact*10)/10;
-    q.text=`${a} ÷ ${d}의 몫을\n소수 첫째 자리까지 나타내면?`;
-    q.answer=round1(approx);
+  while(tries<30){
+    tries++;
+    try{ q=buildQ(f,qm); }catch(e){continue;}
+    if(isFinite(q.answer) && q.answer>0 && q.answer<1000) break;
   }
-
-  // 답이 이상하면 재생성
-  if(!isFinite(q.answer)||q.answer<=0||q.answer>999)return makeQ(floor);
   return q;
 }
 
-function pickType(f){
-  // 층수에 따라 문제 유형 점진적 해금
-  const pool=[];
-  pool.push('dec_div_nat');         // 1층~: 소수÷자연수
-  pool.push('nat_div_nat');         // 1층~: 자연수÷자연수=소수
-  if(f>=3) pool.push('dec1_div_dec1');       // 3층~: 소수÷소수=자연수
-  if(f>=5) pool.push('dec1_div_dec1_dec');   // 5층~: 소수÷소수=소수
-  if(f>=7) pool.push('dec2_div_dec1');       // 7층~: 소수2자리÷소수1자리
-  if(f>=9) pool.push('div_approx');           // 9층~: 몫 어림
-  return pool[rnd(0,pool.length-1)];
+function buildQ(f, qm){
+  const q={type:'',answer:0,text:''};
+
+  if(f<=2){
+    // ── 1~2층: 소수 1자리 ÷ 한 자리 자연수 → 소수 1자리
+    // 예: 3.6 ÷ 3 = 1.2
+    const div=rnd(2, Math.min(9, Math.floor(3+qm*2)));
+    const ans=round1(rnd(1,9)/10 + rnd(1,Math.floor(4*qm)));
+    const dividend=round1(ans*div);
+    if(dividend<=0) throw 0;
+    q.type='d1_n1'; q.answer=ans;
+    q.text=`${dividend} ÷ ${div} = ?`;
+
+  }else if(f<=4){
+    // ── 3~4층: 소수 1자리 ÷ 두 자리 자연수 → 소수 1자리 or 2자리
+    // 예: 4.8 ÷ 12 = 0.4
+    // 만들기: 몫 정하고 역산
+    const div=rnd(11, Math.min(25, Math.floor(11+qm*8)));
+    const ans=round2(rnd(1,9)/10);          // 0.1~0.9
+    const dividend=round2(ans*div);
+    if(dividend<=0||dividend>50) throw 0;
+    q.type='d1_n2'; q.answer=ans;
+    q.text=`${dividend} ÷ ${div} = ?`;
+
+  }else if(f<=6){
+    // ── 5~6층: 소수 2자리 ÷ 한 자리 자연수 → 소수 1~2자리
+    // 예: 2.46 ÷ 3 = 0.82
+    const div=rnd(2, Math.min(9, Math.floor(3+qm*3)));
+    const ans=round2(rnd(1,9)/100 + rnd(1,Math.floor(8*qm))/10 + rnd(0,Math.floor(3*qm)));
+    const dividend=round2(ans*div);
+    if(dividend<=0||dividend>50) throw 0;
+    q.type='d2_n1'; q.answer=round2(ans);
+    q.text=`${dividend} ÷ ${div} = ?`;
+
+  }else if(f<=8){
+    // ── 7~8층: 소수 2자리 ÷ 두 자리 자연수 → 소수 2자리
+    // 예: 3.36 ÷ 14 = 0.24
+    const div=rnd(11, Math.min(25, Math.floor(12+qm*8)));
+    const ans=round2(rnd(1,9)/10 + rnd(1,9)/100);
+    const dividend=round2(ans*div);
+    if(dividend<=0||dividend>50) throw 0;
+    q.type='d2_n2'; q.answer=round2(ans);
+    q.text=`${dividend} ÷ ${div} = ?`;
+
+  }else{
+    // ── 9~10층: 자연수 ÷ 자연수 = 소수 (나누어 떨어지는 경우)
+    // 예: 7 ÷ 4 = 1.75 / 예: 9 ÷ 4 = 2.25
+    // 미리 정한 분수 목록에서 선택
+    const fracs=[
+      [1,2],[1,4],[3,4],[1,5],[2,5],[3,5],[4,5],
+      [1,8],[3,8],[5,8],[7,8],[1,20],[3,20],[7,20],[9,20],
+      [1,25],[3,25],[7,25],[11,25],[13,25],
+    ];
+    const scale=rnd(1,Math.floor(4*qm));
+    const [n,d]=fracs[rnd(0,fracs.length-1)];
+    const whole=rnd(0,Math.floor(3*qm));
+    const dividend=whole*d+n;
+    const ans=round2(dividend/d);
+    if(ans<=0||ans>100) throw 0;
+    q.type='nat_nat'; q.answer=ans;
+    q.text=`${dividend} ÷ ${d} = ?`;
+  }
+  return q;
 }
 
 function genQ(p){
   let q,tries=0;
   do{q=makeQ(G.floor);tries++;}
-  while(tries<10&&G.p2&&p===2&&G.q1&&q.type===G.q1.type);
+  while(tries<8&&G.p2&&p===2&&G.q1&&q.text===G.q1.text);
   if(p===1){G.q1=q;document.getElementById('qtext1').textContent=q.text;}
   else{G.q2=q;document.getElementById('qtext2').textContent=q.text;}
   const inp=document.getElementById(`in${p}`);
